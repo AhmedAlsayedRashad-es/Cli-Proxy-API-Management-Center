@@ -259,6 +259,25 @@ describe('API equivalent cost', () => {
     expect(cost?.reasoning).toBeCloseTo(0.7);
     expect(cost?.total).toBeCloseTo(1.89);
   });
+  test('GPT-6 and GPT-6.2 models use their published rates', () => {
+    for (const [model, total] of [
+      ['gpt-6.2-astra', 8 * 0.2 + 0.4 * 0.8 + 40 * 0.1],
+      ['gpt-6.2-sol', 2 * 0.2 + 0.1 * 0.8 + 10 * 0.1],
+      ['gpt-6-sol', 2 * 0.2 + 0.2 * 0.8 + 10 * 0.1],
+    ] as const) {
+      const cost = estimateModelCost({
+        ...base,
+        model,
+        inputTokens: 1000000,
+        cachedTokens: 800000,
+        outputTokens: 100000,
+        reasoningTokens: 0,
+        totalTokens: 1100000,
+      });
+      expect(cost?.fallback).toBe(false);
+      expect(cost?.total).toBeCloseTo(total);
+    }
+  });
   test('unknown models preserve the priced subtotal and identify exclusions', () => {
     const usage = normalizeClientKeyUsageReport(backendPayload).keys['sk-client-a'];
     const cost = estimateUsageCost(usage);

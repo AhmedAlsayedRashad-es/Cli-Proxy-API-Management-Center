@@ -1,6 +1,6 @@
 import type { ClientKeyModelUsage, ClientKeyUsage } from '@/services/api';
 
-// Standard USD per million tokens, checked 2026-11-02:
+// Standard USD per million tokens, checked 2026-11-18:
 // https://platform.claude.com/docs/en/about-claude/pricing
 // https://developers.openai.com/api/docs/pricing
 // https://developers.openai.com/api/docs/models/gpt-5.4
@@ -23,8 +23,13 @@ const PRICES = {
   'gpt-5.3-codex': [1.75, 0.175, 14],
   'gpt-5.4': [2.5, 0.25, 15],
   'gpt-5.6-sol': [4, 0.4, 20],
+  'gpt-5.6-terra': [2, 0.2, 12],
+  'gpt-5.6-luna': [0.2, 0.02, 1.2],
   'gpt-6-astra': [10, 1, 50],
+  'gpt-6-sol': [2, 0.2, 10],
   'gpt-6.1-sol': [2, 0.1, 10],
+  'gpt-6.2-astra': [8, 0.4, 40],
+  'gpt-6.2-sol': [2, 0.1, 10],
   'gpt-6.1-terra': [1, 0.05, 5],
   'gpt-6-luna': [0.1, 0.01, 0.5],
 } satisfies Record<string, readonly [number, number, number]>;
