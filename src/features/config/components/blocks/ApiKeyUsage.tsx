@@ -28,7 +28,7 @@ export function ApiKeyUsageSummary({ status, usage }: ApiKeyUsageSummaryProps) {
       cost: cost
         ? cost.unpricedModels.length > 0
           ? t('config_management.visual.api_keys.usage.partial_cost', { cost: value })
-          : cost.fallbackModels.length > 0
+          : cost.fallbackModels.length > 0 || cost.approximateTier
             ? t('config_management.visual.api_keys.usage.fallback_cost', { cost: value })
             : value
         : t('config_management.visual.api_keys.usage.cost_unavailable'),
@@ -52,6 +52,12 @@ export function ApiKeyUsageDetails({ usage, since, enabled }: ApiKeyUsageDetails
   const { t, i18n } = useTranslation();
   const key = (name: string) => `config_management.visual.api_keys.usage.${name}`;
   const number = (value: number) => value.toLocaleString(i18n.language);
+  const percentFormat = new Intl.NumberFormat(i18n.language, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  });
+  const share = (part: number, whole: number) =>
+    part / whole < 0.001 ? `<${percentFormat.format(0.001)}` : percentFormat.format(part / whole);
 
   const cost = usage ? estimateUsageCost(usage) : null;
   const money = (value: number | undefined) =>
@@ -59,7 +65,9 @@ export function ApiKeyUsageDetails({ usage, since, enabled }: ApiKeyUsageDetails
   const bucketMoney = (value: number | undefined) => {
     const formatted = money(value);
     if (cost?.unpricedModels.length) return t(key('partial_cost'), { cost: formatted });
-    if (cost?.fallbackModels.length) return t(key('fallback_cost'), { cost: formatted });
+    if (cost?.fallbackModels.length || cost?.approximateTier) {
+      return t(key('fallback_cost'), { cost: formatted });
+    }
     return formatted;
   };
   const unpricedModels = cost?.unpricedModels ?? usage?.models.map((model) => model.model) ?? [];
@@ -105,6 +113,7 @@ export function ApiKeyUsageDetails({ usage, since, enabled }: ApiKeyUsageDetails
               })}
             </div>
           )}
+          {cost?.approximateTier && <div className="hint">{t(key('tier_estimate_hint'))}</div>}
           {unpricedModels.length > 0 && (
             <div className="hint">
               {t(key('unpriced_hint'), { models: unpricedModels.join(', ') })}
@@ -141,11 +150,40 @@ export function ApiKeyUsageDetails({ usage, since, enabled }: ApiKeyUsageDetails
                   {usage.models.map((model) => {
                     const modelCost = estimateModelCost(model);
                     const value = money(modelCost?.total);
+                    const both = model.pricing?.fast_long?.inputTokens ?? 0;
+                    const long = (model.pricing?.long?.inputTokens ?? 0) + both;
+                    const fast = (model.pricing?.fast?.inputTokens ?? 0) + both;
+                    const mix =
+                      model.inputTokens > 0
+                        ? [
+                            ...(long > 0 && long <= model.inputTokens
+                              ? [
+                                  t(key('long_context_share'), {
+                                    share: share(long, model.inputTokens),
+                                  }),
+                                ]
+                              : []),
+                            ...(fast > 0 && fast <= model.inputTokens
+                              ? [
+                                  t(key('fast_share'), {
+                                    share: share(fast, model.inputTokens),
+                                  }),
+                                ]
+                              : []),
+                          ]
+                        : [];
                     return (
                       <tr key={model.model}>
-                        <th scope="row">{model.model}</th>
+                        <th scope="row">
+                          {model.model}
+                          {mix.length > 0 && (
+                            <span className={styles.apiKeyUsageMix}>{mix.join(' · ')}</span>
+                          )}
+                        </th>
                         <td>
-                          {modelCost?.fallback ? t(key('fallback_cost'), { cost: value }) : value}
+                          {modelCost?.fallback || modelCost?.approximateTier
+                            ? t(key('fallback_cost'), { cost: value })
+                            : value}
                         </td>
                         <td>{number(model.inputTokens)}</td>
                         <td>{number(model.outputTokens)}</td>

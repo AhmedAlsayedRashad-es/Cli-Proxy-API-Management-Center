@@ -16,8 +16,16 @@ export interface ClientKeyUsageTotals {
   lastUsedAt: string | null;
 }
 
+const pricingBuckets = ['standard', 'long', 'fast', 'fast_long'] as const;
+export type PricingBucket = (typeof pricingBuckets)[number];
+export type PricingTokens = Pick<
+  ClientKeyUsageTotals,
+  'inputTokens' | 'cachedTokens' | 'outputTokens' | 'reasoningTokens'
+>;
+
 export interface ClientKeyModelUsage extends ClientKeyUsageTotals {
   model: string;
+  pricing?: Partial<Record<PricingBucket, PricingTokens & { tierEstimated: boolean }>>;
 }
 
 export interface ClientKeyUsage extends ClientKeyUsageTotals {
@@ -61,6 +69,24 @@ const normalizeTotals = (raw: Record<string, unknown>): ClientKeyUsageTotals => 
   lastUsedAt: toTimestamp(raw.last_used_at),
 });
 
+function normalizeModel(model: string, raw: Record<string, unknown>): ClientKeyModelUsage {
+  const usage: ClientKeyModelUsage = { model, ...normalizeTotals(raw) };
+  const pricing = raw.pricing;
+  if (!isRecord(pricing)) return usage;
+  for (const bucket of pricingBuckets) {
+    const data = pricing[bucket];
+    if (!isRecord(data)) continue;
+    (usage.pricing ??= {})[bucket] = {
+      inputTokens: toCount(data.input_tokens),
+      outputTokens: toCount(data.output_tokens),
+      cachedTokens: toCount(data.cached_tokens),
+      reasoningTokens: toCount(data.reasoning_tokens),
+      tierEstimated: data.tier_estimated === true,
+    };
+  }
+  return usage;
+}
+
 export function normalizeClientKeyUsageReport(payload: unknown): ClientKeyUsageReport {
   if (!isRecord(payload)) {
     return { enabled: false, since: null, keys: {} };
@@ -73,7 +99,7 @@ export function normalizeClientKeyUsageReport(payload: unknown): ClientKeyUsageR
       const models = isRecord(entry.models)
         ? Object.entries(entry.models)
             .filter((pair): pair is [string, Record<string, unknown>] => isRecord(pair[1]))
-            .map(([model, totals]) => ({ model, ...normalizeTotals(totals) }))
+            .map(([model, totals]) => normalizeModel(model, totals))
             .sort((a, b) => b.totalTokens - a.totalTokens || a.model.localeCompare(b.model))
         : [];
       keys[trimmedKey] = { ...normalizeTotals(entry), models };

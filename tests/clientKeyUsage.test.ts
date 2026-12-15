@@ -207,6 +207,65 @@ describe('ApiKeyUsage components', () => {
   });
 });
 
+test('prices all Astra tiers alongside historical usage and displays their input shares', async () => {
+  await i18n.changeLanguage('en');
+  const tokens = {
+    input_tokens: 1_000_000,
+    cached_tokens: 500_000,
+    output_tokens: 100_000,
+    reasoning_tokens: 25_000,
+  };
+  const counts = {
+    requests: 5,
+    input_tokens: 5_000_000,
+    cached_tokens: 2_500_000,
+    output_tokens: 500_000,
+    reasoning_tokens: 125_000,
+    total_tokens: 5_500_000,
+  };
+  const pricing = { standard: tokens, long: tokens, fast: tokens, fast_long: tokens };
+  const report = normalizeClientKeyUsageReport({
+    enabled: true,
+    keys: { k: { ...counts, models: { 'gpt-6.3-astra': { ...counts, pricing } } } },
+  });
+  const cost = estimateUsageCost(report.keys.k);
+  expect(cost?.total).toBeCloseTo(76);
+  expect(cost?.reasoning).toBeCloseTo(8.5);
+  expect(cost?.unpricedModels).toEqual([]);
+  const markup = renderToStaticMarkup(
+    createElement(ApiKeyUsageDetails, { usage: report.keys.k, since: null, enabled: true })
+  );
+  expect(markup).toContain('Long context 40% · Fast 40%');
+  expect(markup).toContain('$76.00');
+
+  const tinyFast = {
+    ...report.keys.k.models[0],
+    pricing: {
+      fast: {
+        ...tokens,
+        inputTokens: 100,
+        outputTokens: 0,
+        cachedTokens: 0,
+        reasoningTokens: 0,
+        tierEstimated: true,
+      },
+    },
+  };
+  const tinyMarkup = renderToStaticMarkup(
+    createElement(ApiKeyUsageDetails, {
+      usage: { ...report.keys.k, models: [tinyFast] },
+      since: null,
+      enabled: true,
+    })
+  );
+  expect(tinyMarkup).toContain('Fast &lt;0.1%');
+  expect(tinyMarkup).toContain('(approx.)');
+
+  const missingRate = estimateModelCost({ ...report.keys.k.models[0], model: 'gpt-5' });
+  expect(missingRate?.approximateTier).toBe(true);
+  expect(missingRate?.total).toBeCloseTo(8.4375);
+});
+
 describe('client key usage translations', () => {
   test('every locale defines the same usage keys', async () => {
     const english = i18n.getResourceBundle('en', 'translation');
@@ -259,9 +318,10 @@ describe('API equivalent cost', () => {
     expect(cost?.reasoning).toBeCloseTo(0.7);
     expect(cost?.total).toBeCloseTo(1.89);
   });
-  test('GPT-6 and GPT-6.2 models use their published rates', () => {
+  test('GPT-6 models use their published short-context standard rates', () => {
     for (const [model, total] of [
       ['gpt-6.2-astra', 8 * 0.2 + 0.4 * 0.8 + 40 * 0.1],
+      ['gpt-6.3-astra', 8 * 0.2 + 0.4 * 0.8 + 40 * 0.1],
       ['gpt-6.2-sol', 2 * 0.2 + 0.1 * 0.8 + 10 * 0.1],
       ['gpt-6-sol', 2 * 0.2 + 0.2 * 0.8 + 10 * 0.1],
     ] as const) {

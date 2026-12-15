@@ -328,6 +328,13 @@
   }
 }
 
+.apiKeyUsageMix {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  font-weight: 400;
+}
+
 .apiKeyActions {
   display: flex;
   align-self: center;
